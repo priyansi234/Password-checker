@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Password Checker</title>
+    <!-- Zxcvbn Library for realistic strength estimation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/zxcvbn/4.4.2/zxcvbn.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --text-color: #f1f5f9;
+            --muted-text: #94a3b8;
+            --border-color: #334155;
+            --weak: #ef4444;
+            --fair: #f97316;
+            --good: #eab308;
+            --strong: #22c55e;
+            --very-strong: #14b8a6;
+        }
+
+        body.light-mode {
+            --bg-color: #f1f5f9;
+            --card-bg: #ffffff;
+            --text-color: #1e293b;
+            --muted-text: #64748b;
+            --border-color: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; transition: background 0.3s, color 0.3s; }
+        
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            background-color: var(--card-bg);
+            padding: 2rem;
+            border-radius: 16px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            width: 100%;
+            max-width: 480px;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        h2 { margin: 0; }
+
+        .theme-toggle {
+            background: none;
+            border: none;
+            color: var(--text-color);
+            cursor: pointer;
+            font-size: 1.2rem;
+            padding: 5px;
+        }
+
+        .input-group {
+            position: relative;
+            margin-bottom: 1rem;
+        }
+
+        input[type="password"], input[type="text"] {
+            width: 100%;
+            padding: 14px;
+            padding-right: 100px;
+            border: 2px solid var(--border-color);
+            border-radius: 10px;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-size: 16px;
+            outline: none;
+        }
+
+        input:focus { border-color: #3b82f6; }
+
+        .toggle-btn, .copy-btn, .generate-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: pointer;
+            font-size: 12px;
+            color: var(--muted-text);
+            background: none;
+            border: none;
+        }
+
+        .toggle-btn { right: 14px; }
+        .copy-btn { right: 55px; }
+        .generate-btn { left: 14px; font-size: 11px; }
+
+        /* Strength Meter */
+        .strength-meter {
+            display: flex;
+            gap: 5px;
+            margin-bottom: 0.5rem;
+        }
+
+        .meter-bar {
+            flex: 1;
+            height: 6px;
+            background: var(--border-color);
+            border-radius: 3px;
+            transition: background 0.3s;
+        }
+
+        .meter-bar.active.weak { background: var(--weak); }
+        .meter-bar.active.fair { background: var(--fair); }
+        .meter-bar.active.good { background: var(--good); }
+        .meter-bar.active.strong { background: var(--strong); }
+        .meter-bar.active.very-strong { background: var(--very-strong); }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+            font-weight: bold;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 1.5rem;
+        }
+
+        .stat-card {
+            background: var(--bg-color);
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            display: block;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--text-color);
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--muted-text);
+        }
+
+        /* Feedback Section */
+        .feedback-section {
+            background: var(--bg-color);
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .feedback-title {
+            font-size: 0.85rem;
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: var(--muted-text);
+        }
+
+        .warning, .suggestions {
+            font-size: 0.9rem;
+            margin-bottom: 5px;
+        }
+
+        .warning { color: var(--weak); }
+        .suggestions { color: var(--muted-text); }
+
+        /* Requirements */
+        .requirements {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            font-size: 0.85rem;
+        }
+
+        .req-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            color: var(--muted-text);
+        }
+
+        .req-item.valid { color: var(--strong); }
+        .req-item.invalid { color: var(--muted-text); }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h2>Password Checker</h2>
+        <button class="theme-toggle" id="themeToggle">🌙</button>
+    </div>
+
+    <div class="input-group">
+        <button class="generate-btn" id="generateBtn"></button>
+        <input type="password" id="passwordInput" placeholder="Type your password...">
+        <button class="copy-btn" id="copyBtn">📋</button>
+        <button class="toggle-btn" id="toggleBtn">Show</button>
+    </div>
+
+    <!-- Strength Meter -->
+    <div class="strength-meter">
+        <div class="meter-bar" id="bar1"></div>
+        <div class="meter-bar" id="bar2"></div>
+        <div class="meter-bar" id="bar3"></div>
+        <div class="meter-bar" id="bar4"></div>
+    </div>
+
+    <div class="status-row">
+        <span id="scoreText">Enter Password</span>
+        <span id="crackTime" style="font-size: 0.9rem; color: var(--muted-text);"></span>
+    </div>
+
+    <!-- Stats Grid -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <span class="stat-value" id="scoreValue">0</span>
+            <span class="stat-label">Score (0-4)</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-value" id="entropyValue">0</span>
+            <span class="stat-label">Entropy (bits)</span>
+        </div>
+    </div>
+
+    <!-- Feedback -->
+    <div class="feedback-section" id="feedbackSection" style="display: none;">
+        <div class="feedback-title">FEEDBACK</div>
+        <div class="warning" id="warningText"></div>
+        <div class="suggestions" id="suggestionsText"></div>
+    </div>
+
+    <!-- Requirements -->
+    <div class="requirements">
+        <div class="req-item" id="req-length">✓ 8+ Characters</div>
+        <div class="req-item" id="req-number">✓ Number</div>
+        <div class="req-item" id="req-lower">✓ Lowercase</div>
+        <div class="req-item" id="req-upper">✓ Uppercase</div>
+        <div class="req-item" id="req-symbol">✓ Symbol</div>
+        <div class="req-item" id="req-noCommon">✓ No Common</div>
+    </div>
+</div>
+
+<script>
+    const passwordInput = document.getElementById('passwordInput');
+    const toggleBtn = document.getElementById('toggleBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const generateBtn = document.getElementById('generateBtn');
+    const themeToggle = document.getElementById('themeToggle');
+    const bars = [1,2,3,4].map(i => document.getElementById(`bar${i}`));
+    const scoreText = document.getElementById('scoreText');
+    const crackTime = document.getElementById('crackTime');
+    const scoreValue = document.getElementById('scoreValue');
+    const entropyValue = document.getElementById('entropyValue');
+    const feedbackSection = document.getElementById('feedbackSection');
+    const warningText = document.getElementById('warningText');
+    const suggestionsText = document.getElementById('suggestionsText');
+
+    const reqItems = {
+        length: document.getElementById('req-length'),
+        number: document.getElementById('req-number'),
+        lower: document.getElementById('req-lower'),
+        upper: document.getElementById('req-upper'),
+        symbol: document.getElementById('req-symbol'),
+        noCommon: document.getElementById('req-noCommon'),
+    };
+
+    // Toggle Password Visibility
+    toggleBtn.addEventListener('click', () => {
+        const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+        passwordInput.setAttribute('type', type);
+        toggleBtn.textContent = type === 'password' ? 'Show' : 'Hide';
+    });
+
+    // Copy to Clipboard
+    copyBtn.addEventListener('click', () => {
+        if(passwordInput.value) {
+            navigator.clipboard.writeText(passwordInput.value);
+            copyBtn.textContent = '✓';
+            setTimeout(() => copyBtn.textContent = '📋', 1500);
+        }
+    });
+
+    // Theme Toggle
+    themeToggle.addEventListener('click', () => {
+        document.body.classList.toggle('light-mode');
+        themeToggle.textContent = document.body.classList.contains('light-mode') ? '☀️' : '🌙';
+    });
+
+    // Generate Random Password
+    generateBtn.addEventListener('click', () => {
+        const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+";
+        let password = "";
+        for (let i = 0; i < 16; i++) {
+            password += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        passwordInput.value = password;
+        passwordInput.type = 'text';
+        toggleBtn.textContent = 'Hide';
+        checkStrength();
+    });
+
+    // Calculate Entropy
+    function calculateEntropy(password) {
+        const len = password.length;
+        let poolSize = 0;
+        if (/[a-z]/.test(password)) poolSize += 26;
+        if (/[A-Z]/.test(password)) poolSize += 26;
+        if (/[0-9]/.test(password)) poolSize += 10;
+        if (/[^a-zA-Z0-9]/.test(password)) poolSize += 32;
+        
+        if (poolSize === 0) return 0;
+        return Math.round(len * Math.log2(poolSize));
+    }
+
+    // Check Strength
+    function checkStrength() {
+        const password = passwordInput.value;
+        
+        if (password.length === 0) {
+            resetUI();
+            return;
+        }
+
+        // Zxcvbn Analysis
+        const result = zxcvbn(password);
+        const score = result.score; // 0-4
+        
+        // Update Score Display
+        scoreValue.textContent = score;
+        
+        // Update Entropy
+        entropyValue.textContent = calculateEntropy(password);
+
+        // Update Meter Bars
+        const levels = ['weak', 'fair', 'good', 'strong', 'very-strong'];
+        bars.forEach((bar, index) => {
+            bar.className = 'meter-bar';
+            if (index < score + 1) {
+                bar.classList.add('active', levels[score]);
+            }
+        });
+
+        // Update Status Text
+        const status = ['', 'Very Weak', 'Weak', 'Fair', 'Strong', 'Very Strong'];
+        scoreText.textContent = status[score + 1];
+        scoreText.style.color = `var(--${levels[score]})`;
+
+        // Update Crack Time
+        crackTime.textContent = `Cracks in: ${result.crack_times_display.offline_slow_hashing_1e4_per_second}`;
+
+        // Update Feedback
+        if (result.feedback.warning || result.feedback.suggestions.length > 0) {
+            feedbackSection.style.display = 'block';
+            warningText.textContent = result.feedback.warning || '';
+            suggestionsText.textContent = result.feedback.suggestions.join(' ') || '';
+        } else {
+            feedbackSection.style.display = 'none';
+        }
+
+        // Update Requirements Checklist
+        updateRequirement(reqItems.length, password.length >= 8);
+        updateRequirement(reqItems.number, /[0-9]/.test(password));
+        updateRequirement(reqItems.lower, /[a-z]/.test(password));
+        updateRequirement(reqItems.upper, /[A-Z]/.test(password));
+        updateRequirement(reqItems.symbol, /[^a-zA-Z0-9]/.test(password));
+        updateRequirement(reqItems.noCommon, result.score > 1); // Basic check
+    }
+
+    function updateRequirement(element, isValid) {
+        element.className = isValid ? 'req-item valid' : 'req-item invalid';
+        element.textContent = (isValid ? '✓' : '○') + ' ' + element.textContent.slice(2);
+    }
+
+    function resetUI() {
+        bars.forEach(bar => bar.className = 'meter-bar');
+        scoreText.textContent = 'Enter Password';
+        scoreText.style.color = 'var(--text-color)';
+        crackTime.textContent = '';
+        scoreValue.textContent = '0';
+        entropyValue.textContent = '0';
+        feedbackSection.style.display = 'none';
+        Object.values(reqItems).forEach(el => el.className = 'req-item invalid');
+    }
+
+    passwordInput.addEventListener('input', checkStrength);
+</script>
+
+</body>
+</html>
